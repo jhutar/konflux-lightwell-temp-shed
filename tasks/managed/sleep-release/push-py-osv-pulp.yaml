@@ -1,0 +1,61 @@
+# Fake (sleep-only) replica of task
+# https://github.com/konflux-lightwell/release-service-catalog
+# tasks/managed/push-py-osv-pulp/push-py-osv-pulp.yaml
+# (commit b9f33fc01aa495c262b17887d370124f90d903e8), used as part of the
+# `sleep-release` pipeline (LWLP-5388 perf/scale load testing).
+#
+# The real task needs Pulp credentials Secret and publishes the OSV record
+# to a Pulp file repository; this fake only sleeps. Step names and order
+# match the real PipelineRun `managed-kdtm2` (TaskRun push-py-osv-pulp).
+# Sleep durations = wall time measured from TaskRun status.steps of that
+# run; 0s steps are clamped to 1s.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: push-py-osv-pulp-sleep
+  annotations:
+    konflux-lightwell-temp-shed/original: tasks/managed/push-py-osv-pulp/push-py-osv-pulp.yaml
+    konflux-lightwell-temp-shed/original-repo: https://github.com/konflux-lightwell/release-service-catalog.git
+    konflux-lightwell-temp-shed/original-revision: b9f33fc01aa495c262b17887d370124f90d903e8
+    konflux-lightwell-temp-shed/reference-taskrun: managed-kdtm2-push-py-osv-pulp
+spec:
+  params:
+    - name: PULP_URL
+      type: string
+    - name: PULP_DOMAIN
+      type: string
+    - name: PULP_FILE_REPOSITORY
+      type: string
+    - name: SERVICE_ACCOUNT_SECRET_NAME
+      type: string
+    - name: sourceDataArtifact
+      type: string
+    - name: dataDir
+      type: string
+    - name: ociStorage
+      type: string
+    - name: taskGitUrl
+      type: string
+    - name: taskGitRevision
+      type: string
+  steps:
+    - name: prepare-workdir
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: push-py-osv-pulp)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
+    - name: use-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 15s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: push-py-osv-pulp)"; sleep 15; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
+    - name: publish
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 7s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step publish (real task: push-py-osv-pulp; real step publishes OSV record to Pulp)"; sleep 7; echo "$(date --utc -Ins) Ending fake step publish"
+    - name: create-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 0s -> clamped to 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: push-py-osv-pulp)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"

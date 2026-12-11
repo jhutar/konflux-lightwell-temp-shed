@@ -1,0 +1,70 @@
+# Fake (sleep-only) replica of task
+# https://github.com/konflux-lightwell/release-service-catalog
+# tasks/managed/generate-py-osv/generate-py-osv.yaml
+# (commit b9f33fc01aa495c262b17887d370124f90d903e8), used as part of the
+# `sleep-release` pipeline (LWLP-5388 perf/scale load testing).
+#
+# The real task needs the OSIDB keytab Secret and the OSIDB API to generate
+# the OSV record; this fake only sleeps. Step names and order match the real
+# PipelineRun `managed-kdtm2` (TaskRun generate-py-osv). Sleep durations =
+# wall time measured from TaskRun status.steps of that run.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: generate-py-osv-sleep
+  annotations:
+    konflux-lightwell-temp-shed/original: tasks/managed/generate-py-osv/generate-py-osv.yaml
+    konflux-lightwell-temp-shed/original-repo: https://github.com/konflux-lightwell/release-service-catalog.git
+    konflux-lightwell-temp-shed/original-revision: b9f33fc01aa495c262b17887d370124f90d903e8
+    konflux-lightwell-temp-shed/reference-taskrun: managed-kdtm2-generate-py-osv
+spec:
+  params:
+    - name: SNAPSHOT_PATH
+      type: string
+    - name: sourceDataArtifact
+      type: string
+    - name: OSIDB_API_URL
+      type: string
+    - name: OSIDB_KERBEROS_PRINCIPAL
+      type: string
+    - name: OSIDB_KERBEROS_KEYTAB_PATH
+      type: string
+    - name: OSIDB_KEYTAB_SECRET_NAME
+      type: string
+    - name: dataDir
+      type: string
+    - name: ociStorage
+      type: string
+    - name: taskGitUrl
+      type: string
+    - name: taskGitRevision
+      type: string
+  results:
+    - name: sourceDataArtifact
+      description: Trusted artifact URL (empty in this fake task)
+  steps:
+    - name: prepare-workdir
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: generate-py-osv)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
+    - name: use-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 17s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: generate-py-osv)"; sleep 17; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
+    - name: prepare-oci-auth
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step prepare-oci-auth (real task: generate-py-osv; real step sets up OSIDB Kerberos auth)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-oci-auth"
+    - name: generate
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 6s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step generate (real task: generate-py-osv; real step builds OSV record from OSIDB)"; sleep 6; echo "$(date --utc -Ins) Ending fake step generate"
+    - name: create-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 2s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: generate-py-osv)"; sleep 2; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"

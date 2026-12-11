@@ -1,0 +1,51 @@
+# Fake (sleep-only) replica of task
+# https://github.com/konflux-lightwell/release-service-catalog
+# tasks/managed/rh-sign-python-wheels/rh-sign-python-wheels.yaml
+# (commit b9f33fc01aa495c262b17887d370124f90d903e8), used as part of the
+# `sleep-release` pipeline (LWLP-5388 perf/scale load testing).
+#
+# The real task needs Secret `konflux-cosign-signing-production` (AWS KMS
+# signing key) and attests the wheels with cosign; this fake only sleeps.
+# Step names and order match the real PipelineRun `managed-kdtm2` (TaskRun
+# rh-sign-python-wheels). Sleep durations = wall time measured from TaskRun
+# status.steps of that run; 0s steps are clamped to 1s.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: rh-sign-python-wheels-sleep
+  annotations:
+    konflux-lightwell-temp-shed/original: tasks/managed/rh-sign-python-wheels/rh-sign-python-wheels.yaml
+    konflux-lightwell-temp-shed/original-repo: https://github.com/konflux-lightwell/release-service-catalog.git
+    konflux-lightwell-temp-shed/original-revision: b9f33fc01aa495c262b17887d370124f90d903e8
+    konflux-lightwell-temp-shed/reference-taskrun: managed-kdtm2-rh-sign-python-wheels
+spec:
+  params:
+    - name: secretName
+      type: string
+    - name: sourceDataArtifact
+      type: string
+    - name: ociStorage
+      type: string
+    - name: taskGitUrl
+      type: string
+    - name: taskGitRevision
+      type: string
+  results:
+    - name: sourceDataArtifact
+      description: Trusted artifact URL (empty in this fake task)
+  steps:
+    - name: use-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 0s -> clamped to 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: rh-sign-python-wheels)"; sleep 1; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
+    - name: attest-blob
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 0s -> clamped to 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step attest-blob (real task: rh-sign-python-wheels; real step signs wheels with cosign + AWS KMS)"; sleep 1; echo "$(date --utc -Ins) Ending fake step attest-blob"
+    - name: create-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: rh-sign-python-wheels)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"

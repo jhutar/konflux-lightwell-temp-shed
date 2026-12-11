@@ -1,0 +1,58 @@
+# Fake (sleep-only) replica of task
+# https://github.com/konflux-lightwell/slan-cuan tekton/tasks/python/slan-cuan-extract-filter.yaml
+# (commit 67781026e245b0a854c5f67e32a4f776d80ffc76), used as part of the
+# `sleep-release` pipeline (LWLP-5388 perf/scale load testing).
+#
+# The real task needs Secret `registry-auth` to pull the built component
+# images and provenance; this fake only sleeps. Step names and order match
+# the real PipelineRun `managed-kdtm2` (see principally:
+# TaskRun extract-filter-py-artifacts). Sleep durations = wall time measured
+# from TaskRun status.steps of that run; 0s steps are clamped to 1s.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: extract-filter-py-artifacts-sleep
+  annotations:
+    konflux-lightwell-temp-shed/original: tekton/tasks/python/slan-cuan-extract-filter.yaml
+    konflux-lightwell-temp-shed/original-repo: https://github.com/konflux-lightwell/slan-cuan.git
+    konflux-lightwell-temp-shed/original-revision: 67781026e245b0a854c5f67e32a4f776d80ffc76
+    konflux-lightwell-temp-shed/reference-taskrun: managed-kdtm2-extract-filter-py-artifacts
+spec:
+  params:
+    - name: SNAPSHOT_PATH
+      type: string
+    - name: sourceDataArtifact
+      type: string
+    - name: PUBLISH_ALL
+      type: string
+    - name: PAYLOAD_DIR
+      type: string
+    - name: REGISTRY_AUTH_SECRET
+      type: string
+    - name: dataDir
+      type: string
+    - name: ociStorage
+      type: string
+    - name: catalogGitUrl
+      type: string
+    - name: catalogGitRevision
+      type: string
+  results:
+    - name: sourceDataArtifact
+      description: Trusted artifact URL (empty in this fake task)
+  steps:
+    - name: use-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 0s -> clamped to 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: extract-filter-py-artifacts)"; sleep 1; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
+    - name: run
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 2s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step run (real task: extract-filter-py-artifacts)"; sleep 2; echo "$(date --utc -Ins) Ending fake step run"
+    - name: create-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 1s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: extract-filter-py-artifacts)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"

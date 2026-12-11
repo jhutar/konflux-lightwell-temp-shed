@@ -17,16 +17,19 @@
 #   namespace and is referenced by the ReleasePlanAdmission),
 #   cleanup-internal-requests (finally).
 #
-# Faked (would need secret we do not have / an external side effect):
+# Faked (would need secret we do not have / an external side effect), all
+# resolved via the git resolver from this same repo (so the Tekton usage -
+# pipeline-level params + taskRef resolution - matches the original PLR;
+# the originals resolve their tasks from remote git repos too):
 #   extract-filter-py-artifacts  (needs Secret `registry-auth`)
 #   rh-sign-python-wheels        (needs Secret `konflux-cosign-signing-production`)
 #   generate-py-osv              (needs OSIDB keytab Secret + OSIDB API)
 #   push-py-pulp                 (needs Pulp credentials Secret)
 #   push-py-osv-pulp             (needs Pulp credentials Secret)
-# Fake tasks are inline taskSpecs with the same step names as the real run;
-# every step runs "date; sleep N; date" where N is the duration measured from
-# step termination timestamps of the real PipelineRun (TaskRun status.steps).
-# Measured 0s steps are clamped to 1s so the step still shows in metrics.
+# Fake tasks live in tasks/managed/sleep-release/*.yaml of this repo and have
+# the same step names as the real run; every step runs "date; sleep N; date"
+# where N is the duration measured from step termination timestamps of the
+# real PipelineRun. Measured 0s steps are clamped to 1s.
 # Sums (small package, jinja2-like): extract-filter-py-artifacts ~4s,
 # rh-sign-python-wheels ~3s, generate-py-osv ~27s, push-py-pulp ~44s,
 # push-py-osv-pulp ~24s.
@@ -35,6 +38,10 @@
 # from pipeline params and other tasks' results) so the result wiring is
 # exercised, but they are ignored. They also emit the `sourceDataArtifact`
 # result (empty) so downstream result references resolve.
+#
+# NOTE: the taskGit revisions pin the original catalog commits (same as the
+# real PLR used); the fake task refs below point at this repo revision
+# `main` - pin a commit sha there too once the shapes are stable.
 apiVersion: tekton.dev/v1
 kind: Pipeline
 metadata:
@@ -269,34 +276,15 @@ spec:
           value: $(params.slanCuanGitUrl)
         - name: catalogGitRevision
           value: $(params.slanCuanGitRevision)
-      taskSpec:
+      taskRef:
+        resolver: git
         params:
-          - name: SNAPSHOT_PATH
-          - name: sourceDataArtifact
-          - name: PUBLISH_ALL
-          - name: PAYLOAD_DIR
-          - name: REGISTRY_AUTH_SECRET
-          - name: dataDir
-          - name: ociStorage
-          - name: catalogGitUrl
-          - name: catalogGitRevision
-        results:
-          - name: sourceDataArtifact
-            description: Trusted artifact URL (empty in this fake task)
-        steps:
-          - name: use-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            # measured: 0s -> clamped to 1s
-            script: |
-              echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: extract-filter-py-artifacts)"; sleep 1; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
-          - name: run
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step run (real task: extract-filter-py-artifacts)"; sleep 2; echo "$(date --utc -Ins) Ending fake step run"
-          - name: create-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: extract-filter-py-artifacts)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"
+          - name: url
+            value: https://github.com/jhutar/konflux-lightwell-temp-shed.git
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/managed/sleep-release/extract-filter-py-artifacts.yaml
     - name: rh-sign-python-wheels
       # REAL task needs Secret $(params.signingSecretName) (AWS KMS key) -> faked.
       # Real run step wall times: 0s/0s/1s (clamped to 1s/1s/1s).
@@ -318,29 +306,15 @@ spec:
           value: $(params.taskGitUrl)
         - name: taskGitRevision
           value: $(params.taskGitRevision)
-      taskSpec:
+      taskRef:
+        resolver: git
         params:
-          - name: secretName
-          - name: sourceDataArtifact
-          - name: ociStorage
-          - name: taskGitUrl
-          - name: taskGitRevision
-        results:
-          - name: sourceDataArtifact
-            description: Trusted artifact URL (empty in this fake task)
-        steps:
-          - name: use-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: rh-sign-python-wheels)"; sleep 1; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
-          - name: attest-blob
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step attest-blob (real task: rh-sign-python-wheels; real step signs wheels with cosign + AWS KMS)"; sleep 1; echo "$(date --utc -Ins) Ending fake step attest-blob"
-          - name: create-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: rh-sign-python-wheels)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"
+          - name: url
+            value: https://github.com/jhutar/konflux-lightwell-temp-shed.git
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/managed/sleep-release/rh-sign-python-wheels.yaml
     - name: generate-py-osv
       # REAL task needs OSIDB keytab Secret + OSIDB API -> faked.
       # Real run step wall times: 1s/17s/1s/6s/2s.
@@ -372,42 +346,15 @@ spec:
           value: $(params.taskGitUrl)
         - name: taskGitRevision
           value: $(params.taskGitRevision)
-      taskSpec:
+      taskRef:
+        resolver: git
         params:
-          - name: SNAPSHOT_PATH
-          - name: sourceDataArtifact
-          - name: OSIDB_API_URL
-          - name: OSIDB_KERBEROS_PRINCIPAL
-          - name: OSIDB_KERBEROS_KEYTAB_PATH
-          - name: OSIDB_KEYTAB_SECRET_NAME
-          - name: dataDir
-          - name: ociStorage
-          - name: taskGitUrl
-          - name: taskGitRevision
-        results:
-          - name: sourceDataArtifact
-            description: Trusted artifact URL (empty in this fake task)
-        steps:
-          - name: prepare-workdir
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: generate-py-osv)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
-          - name: use-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: generate-py-osv)"; sleep 17; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
-          - name: prepare-oci-auth
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step prepare-oci-auth (real task: generate-py-osv; real step sets up OSIDB Kerberos auth)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-oci-auth"
-          - name: generate
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step generate (real task: generate-py-osv; real step builds OSV record from OSIDB)"; sleep 6; echo "$(date --utc -Ins) Ending fake step generate"
-          - name: create-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: generate-py-osv)"; sleep 2; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"; printf '' > "$(results.sourceDataArtifact.path)"
+          - name: url
+            value: https://github.com/jhutar/konflux-lightwell-temp-shed.git
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/managed/sleep-release/generate-py-osv.yaml
     - name: push-py-pulp
       # REAL task needs Pulp credentials Secret -> faked.
       # Real run step wall times: 2s/15s/25s/2s.
@@ -444,36 +391,15 @@ spec:
           value: $(params.taskGitRevision)
         - name: ociStorage
           value: $(params.ociStorage)
-      taskSpec:
+      taskRef:
+        resolver: git
         params:
-          - name: PULP_BASE_URL
-          - name: PULP_DOMAIN
-          - name: PULP_API_ROOT
-          - name: PULP_REPOSITORY
-          - name: SERVICE_ACCOUNT_SECRET_NAME
-          - name: PULP_DISTRIBUTION_BASE_PATH
-          - name: sourceDataArtifact
-          - name: dataDir
-          - name: taskGitUrl
-          - name: taskGitRevision
-          - name: ociStorage
-        steps:
-          - name: prepare-workdir
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: push-py-pulp)"; sleep 2; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
-          - name: use-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: push-py-pulp)"; sleep 15; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
-          - name: upload
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step upload (real task: push-py-pulp; real step uploads wheels/sdist to Pulp)"; sleep 25; echo "$(date --utc -Ins) Ending fake step upload"
-          - name: create-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: push-py-pulp)"; sleep 2; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"
+          - name: url
+            value: https://github.com/jhutar/konflux-lightwell-temp-shed.git
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/managed/sleep-release/push-py-pulp.yaml
     - name: push-py-osv-pulp
       # REAL task needs Pulp credentials Secret -> faked.
       # Real run step wall times: 1s/15s/7s/0s (0s clamped to 1s).
@@ -503,34 +429,15 @@ spec:
           value: $(params.taskGitUrl)
         - name: taskGitRevision
           value: $(params.taskGitRevision)
-      taskSpec:
+      taskRef:
+        resolver: git
         params:
-          - name: PULP_URL
-          - name: PULP_DOMAIN
-          - name: PULP_FILE_REPOSITORY
-          - name: SERVICE_ACCOUNT_SECRET_NAME
-          - name: sourceDataArtifact
-          - name: dataDir
-          - name: ociStorage
-          - name: taskGitUrl
-          - name: taskGitRevision
-        steps:
-          - name: prepare-workdir
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: push-py-osv-pulp)"; sleep 1; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
-          - name: use-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: push-py-osv-pulp)"; sleep 15; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
-          - name: publish
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step publish (real task: push-py-osv-pulp; real step publishes OSV record to Pulp)"; sleep 7; echo "$(date --utc -Ins) Ending fake step publish"
-          - name: create-trusted-artifact
-            image: registry.access.redhat.com/ubi9/ubi-minimal:latest
-            script: |
-              echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: push-py-osv-pulp)"; sleep 1; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"
+          - name: url
+            value: https://github.com/jhutar/konflux-lightwell-temp-shed.git
+          - name: revision
+            value: main
+          - name: pathInRepo
+            value: tasks/managed/sleep-release/push-py-osv-pulp.yaml
   finally:
     - name: cleanup-internal-requests
       # Real task - signs off / deletes the internal request CRs; needs only

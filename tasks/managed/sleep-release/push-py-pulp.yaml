@@ -1,0 +1,65 @@
+# Fake (sleep-only) replica of task
+# https://github.com/konflux-lightwell/release-service-catalog
+# tasks/managed/upload-py-pulp/upload-py-pulp.yaml
+# (commit b9f33fc01aa495c262b17887d370124f90d903e8), used under the pipeline
+# task name `push-py-pulp` as part of the `sleep-release` pipeline
+# (LWLP-5388 perf/scale load testing).
+#
+# The real task needs Pulp credentials Secret and uploads wheels/sdist to
+# Pulp; this fake only sleeps. Step names and order match the real
+# PipelineRun `managed-kdtm2` (TaskRun push-py-pulp). Sleep durations = wall
+# time measured from TaskRun status.steps of that run.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: push-py-pulp-sleep
+  annotations:
+    konflux-lightwell-temp-shed/original: tasks/managed/upload-py-pulp/upload-py-pulp.yaml
+    konflux-lightwell-temp-shed/original-repo: https://github.com/konflux-lightwell/release-service-catalog.git
+    konflux-lightwell-temp-shed/original-revision: b9f33fc01aa495c262b17887d370124f90d903e8
+    konflux-lightwell-temp-shed/reference-taskrun: managed-kdtm2-push-py-pulp
+spec:
+  params:
+    - name: PULP_BASE_URL
+      type: string
+    - name: PULP_DOMAIN
+      type: string
+    - name: PULP_API_ROOT
+      type: string
+    - name: PULP_REPOSITORY
+      type: string
+    - name: SERVICE_ACCOUNT_SECRET_NAME
+      type: string
+    - name: PULP_DISTRIBUTION_BASE_PATH
+      type: string
+    - name: sourceDataArtifact
+      type: string
+    - name: dataDir
+      type: string
+    - name: taskGitUrl
+      type: string
+    - name: taskGitRevision
+      type: string
+    - name: ociStorage
+      type: string
+  steps:
+    - name: prepare-workdir
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 2s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step prepare-workdir (real task: push-py-pulp)"; sleep 2; echo "$(date --utc -Ins) Ending fake step prepare-workdir"
+    - name: use-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 15s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step use-trusted-artifact (real task: push-py-pulp)"; sleep 15; echo "$(date --utc -Ins) Ending fake step use-trusted-artifact"
+    - name: upload
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 25s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step upload (real task: push-py-pulp; real step uploads wheels/sdist to Pulp)"; sleep 25; echo "$(date --utc -Ins) Ending fake step upload"
+    - name: create-trusted-artifact
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      # measured: 2s
+      script: |
+        echo "$(date --utc -Ins) Starting fake step create-trusted-artifact (real task: push-py-pulp)"; sleep 2; echo "$(date --utc -Ins) Ending fake step create-trusted-artifact"
